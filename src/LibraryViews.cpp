@@ -396,6 +396,8 @@ QScrollArea* makeScroll(QWidget* parent)
     s->setFrameShape(QFrame::NoFrame);
     s->setWidgetResizable(true);
     s->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    // A barra fica oculta (pedido de 20/12/2026): a Biblioteca rola pela roda e pelo touchpad.
+    s->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     s->viewport()->setAutoFillBackground(false);
     // Com seletor: um "background: transparent" solto no viewport vale pra
     // todos os filhos e ganha da folha do menu (o botão Continuar perdia a cor).

@@ -21738,6 +21738,54 @@ void Manager::loadBundled()
         m_themes.append(t);
     }
     {
+        // Piromaníaco (20/12/2026), o Theme Especial nº 3: uma mesa de madeira escura chamuscada, a folha
+        // com as bordas queimadas e cada letra nascendo no fogo (a chama queima o papel que cobria a letra,
+        // ela aparece em brasa e esfria até a tinta). O roteiro mora em resources/script-themes/piromaniaco;
+        // a mesa e a folha são dele (a folha do editor fica transparente). A casca é madeira queimada com o
+        // laranja do fogo no destaque. A cor da folha vem do Personalizar (refreshScriptPages).
+        MiraTheme t;
+        t.id = ScriptTheme::kPyroId;
+        t.name = QStringLiteral("Piromaníaco");
+        t.bundled = true;
+        t.panelRadius = 6;
+        t.appBackground = QStringLiteral("#120b07");
+        t.panelBackground = QStringLiteral("#1a110b");
+        t.panelBorder = QStringLiteral("#3a2416");
+        t.textPrimary = QStringLiteral("#ead8c0");
+        t.textMuted = QStringLiteral("#9a8068");
+        t.textBright = QStringLiteral("#fff3e2");
+        t.hoverOverlay = QStringLiteral("rgba(234,216,192,0.06)");
+        t.pressedOverlay = QStringLiteral("rgba(234,216,192,0.04)");
+        t.subtleBorder = QStringLiteral("rgba(234,216,192,0.1)");
+        t.accentDefault = QStringLiteral("#ff7a2a");
+        t.hoverStrong = QStringLiteral("rgba(234,216,192,0.12)");
+        t.borderStrong = QStringLiteral("rgba(234,216,192,0.22)");
+        t.focusBorder = QStringLiteral("rgba(255,122,42,0.55)");
+        t.inputBackground = QStringLiteral("rgba(0,0,0,0.25)");
+        t.disabledText = QStringLiteral("rgba(234,216,192,0.3)");
+        t.selectionRing = QStringLiteral("#ffb36b");
+        t.accentSuccess = QStringLiteral("#9fbf6a");
+        t.accentSuccessSoft = QStringLiteral("rgba(159,191,106,0.18)");
+        t.accentSuccessBorderSoft = QStringLiteral("rgba(159,191,106,0.5)");
+        t.accentDanger = QStringLiteral("#e0483a");
+        t.accentDangerSoft = QStringLiteral("rgba(224,72,58,0.14)");
+        t.accentDangerBorderSoft = QStringLiteral("rgba(224,72,58,0.5)");
+        t.accentWarning = QStringLiteral("#ffb238");
+        t.accentInfo = QStringLiteral("#8fb3c9");
+        t.accentInfoSoft = QStringLiteral("rgba(143,179,201,0.2)");
+        t.accentInfoBorderSoft = QStringLiteral("rgba(143,179,201,0.5)");
+        t.editorBackground = QStringLiteral("#e8d9b8");
+        t.editorTextColor = QStringLiteral("#2a1c12");
+        t.editorOpacity = 0;
+        t.panelOpacity = 100;
+        t.pageShadowEnabled = false;   // a sombra da folha queimada é do roteiro
+        t.pageGlowEnabled = false;
+        t.backgroundMode = BgZoom;
+        t.animScene = ScriptTheme::kScene;
+        t.scriptDir = ScriptTheme::kPyroDir;
+        m_themes.append(t);
+    }
+    {
         // Echelon (leva 9, 22/11, inspirado em Splinter Cell): pátio industrial de madrugada na garoa, dois holofotes
         // varrendo o chão (a chuva aparece forte só no facho), guarda com lanterna, câmera com LED e os três pontinhos
         // verdes num canto escuro. Interface quase preta e fria, o verde do óculos só no destaque e no título. Cena em AnimLeva9.cpp.
@@ -22858,7 +22906,9 @@ void Manager::refreshTypistPage()
 void Manager::refreshScriptPages(const QString& dir)
 {
     bool touchedCurrent = false;
-    for (int i = m_bundledCount; i < m_themes.size(); ++i) {
+    // Os de dentro do app também (o Piromaníaco tem a cor da folha no Personalizar); quem não tem
+    // bolinha de folha (a Luz de cabeceira) devolve vazio e fica como está.
+    for (int i = 0; i < m_themes.size(); ++i) {
         MiraTheme& t = m_themes[i];
         if (t.scriptDir.isEmpty() || (!dir.isEmpty() && QDir::cleanPath(t.scriptDir) != QDir::cleanPath(dir))) continue;
         const QString paper = ScriptTheme::pageColor(t.scriptDir);

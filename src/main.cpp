@@ -34,6 +34,9 @@
 #include "MainWindow.h"
 #include "QuickCover.h"
 #include "WindowChrome.h"
+#include "ScriptTheme.h"
+#include "PyroFx.h"
+#include "MainMenuDialog.h"
 #include "Theme.h"
 #include "Typist.h"
 #include "TypistOverlay.h"
@@ -59,6 +62,7 @@
 #include "MapView.h"
 #include <QAccessible>
 #include <QFile>
+#include <QScrollBar>
 #include <QTextStream>
 #include <QKeyEvent>
 #include "ManuscriptPanel.h"
@@ -598,6 +602,150 @@ void runTypistSmoke(const QString &dir)
     });
 }
 
+// QENNA_SMOKE_PYROHUD=1: o Piromaníaco na interface. Abre o menu principal (foto da barra de
+// rolagem), abre o "projeto" e fotografa a tela enquanto o menu queima, depois queima um pedaço da
+// janela (o caminho dos painéis) e espera umas fagulhas. Fotos da tela de verdade: a queima do
+// menu é uma janela transparente por cima, que o grab() de cada janela não junta.
+static void screenShot(const QString &dir, const QString &tag)
+{
+    // a janela principal com as janelas transparentes do app (a queima) por cima, no lugar delas
+    QDir().mkpath(dir);
+    QWidget *mw = nullptr;
+    for (QWidget *w : QApplication::topLevelWidgets())
+        if (w->isVisible() && w->inherits("MainWindow")) mw = w;
+    if (!mw) return;
+    QImage img = mw->grab().toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    img.setDevicePixelRatio(1);
+    const qreal dpr = mw->devicePixelRatioF();
+    QPainter p(&img);
+    for (QWidget *w : QApplication::topLevelWidgets()) {
+        if (w == mw || !w->isVisible() || !w->testAttribute(Qt::WA_TranslucentBackground)) continue;
+        const QPoint at = mw->mapFromGlobal(w->mapToGlobal(QPoint(0, 0)));
+        QPixmap pm = w->grab();
+        pm.setDevicePixelRatio(1);
+        p.drawPixmap(QRectF(at.x() * dpr, at.y() * dpr, w->width() * dpr, w->height() * dpr), pm, QRectF(pm.rect()));
+    }
+    p.end();
+    img.save(dir + QStringLiteral("/%1.png").arg(tag));
+}
+
+void runPyroHudSmoke(const QString &dir)
+{
+    const QString d = ScriptTheme::kPyroDir;
+    ScriptTheme::resetSettings(d);
+    for (QWidget *top : QApplication::topLevelWidgets())
+        for (QWidget *w : top->findChildren<QWidget *>())
+            if (w->inherits("ThemeWelcome")) w->hide();
+    Theme::Manager::instance()->setCurrent(ScriptTheme::kPyroId);
+    QTimer::singleShot(2000, qApp, [dir, d]() {
+        QWidget *mw = nullptr;
+        for (QWidget *w : QApplication::topLevelWidgets())
+            if (w->isVisible() && w->inherits("MainWindow")) mw = w;
+        if (!mw) { qInfo("smoke: sem janela"); qApp->quit(); return; }
+        // uma Biblioteca cheia (projetos de mentira na pasta das fotos) pra barra de rolagem aparecer
+        QTimer::singleShot(1500, qApp, [dir]() {
+            QStringList roots;
+            for (int i = 0; i < 14; ++i) {
+                const QString root = dir + QStringLiteral("/proj%1").arg(i);
+                QDir().mkpath(root);
+                QFile f(root + QStringLiteral("/project.mira.json"));
+                if (f.open(QIODevice::WriteOnly))
+                    f.write(QStringLiteral("{\"projectName\":\"Livro em chamas %1\",\"data\":{\"projectDetails\":{\"author\":\"Teste\"}}}").arg(i + 1).toUtf8());
+                roots << root;
+            }
+            for (QWidget *w : QApplication::topLevelWidgets())
+                if (auto *m = qobject_cast<MainMenuDialog *>(w)) m->setRecentProjects(roots);
+        });
+        QTimer::singleShot(2500, qApp, [dir, d, mw]() {
+            QWidget *menu = nullptr;
+            for (QWidget *w : QApplication::topLevelWidgets())
+                if (w->isVisible() && w->inherits("MainMenuDialog")) menu = w;
+            if (menu) menu->grab().save(dir + QStringLiteral("/h1-menu.png"));
+            if (menu) QMetaObject::invokeMethod(menu, "accept", Qt::QueuedConnection);
+            // sem projeto de verdade a janela não volta sozinha: faz o papel do "abriu"
+            QTimer::singleShot(30, qApp, [mw]() { mw->showMaximized(); });
+            for (int ms : {120, 380, 700, 1100})
+                QTimer::singleShot(ms, qApp, [dir, ms]() {
+                    screenShot(dir, QStringLiteral("h2-menu-queima-%1").arg(ms));
+                });
+            QTimer::singleShot(3500, qApp, [dir, d, mw]() {
+                const QRect r(mw->width() / 2 - 260, 140, 520, 360);
+                PyroFx::burn(mw, mw->grab(r), r);
+                for (int ms : {300, 650})
+                    QTimer::singleShot(ms, qApp, [dir, ms]() { screenShot(dir, QStringLiteral("h3-painel-queima-%1").arg(ms)); });
+                for (int k = 0; k < 6; ++k)
+                    QTimer::singleShot(700 + k * 230, qApp, [dir, k]() { screenShot(dir, QStringLiteral("h4-faiscas-%1").arg(k)); });
+                QTimer::singleShot(8000, qApp, [d]() {
+                    ScriptTheme::resetSettings(d);
+                    qInfo("smoke: fim");
+                    QTimer::singleShot(500, qApp, []() { qApp->quit(); });
+                });
+            });
+        });
+        // o menu principal (exec() aninha o laço: os timers acima continuam rodando)
+        for (QWidget *w : mw->findChildren<QWidget *>())
+            if (w->inherits("TopToolbar")) { QMetaObject::invokeMethod(w, "mainMenuRequested", Qt::QueuedConnection); break; }
+    });
+}
+
+// QENNA_SMOKE_PYRO=1: aplica o Piromaníaco, escreve um texto e fotografa as letras no fogo, o texto
+// já frio, outra folha e outro fogo (carvão, gás azul), a cinza do apagar e o painel de Temas.
+void runPyroSmoke(const QString &dir)
+{
+    const QString d = ScriptTheme::kPyroDir;
+    ScriptTheme::resetSettings(d);
+    // o perfil zerado abre a escolha de tema por cima de tudo: sai da frente das fotos
+    for (QWidget *top : QApplication::topLevelWidgets())
+        for (QWidget *w : top->findChildren<QWidget *>())
+            if (w->inherits("ThemeWelcome")) w->hide();
+    Theme::Manager::instance()->setCurrent(ScriptTheme::kPyroId);
+    QTimer::singleShot(2500, qApp, [dir, d]() {
+        grabTopLevels(dir, QStringLiteral("3-pyro-vazio"));
+        if (SpellEditor *e = smokeEditor()) e->setFocus();
+        const QString text = QStringLiteral("Tudo o que eu escrevo pega fogo, letra por letra, até a folha virar brasa.");
+        smokeType(text, 0, [dir](int i) {
+            if (i == 30) QTimer::singleShot(20, qApp, [dir]() { grabTopLevels(dir, QStringLiteral("4-queimando")); });
+            if (i == 55) QTimer::singleShot(120, qApp, [dir]() { grabTopLevels(dir, QStringLiteral("4b-queimando")); });
+        }, [dir, d]() {
+            QTimer::singleShot(80, qApp, [dir]() { grabTopLevels(dir, QStringLiteral("5-ultimas")); });
+            QTimer::singleShot(4500, qApp, [dir, d]() {
+                grabTopLevels(dir, QStringLiteral("6-frio"));
+                ScriptTheme::setSettingValue(d, QStringLiteral("folha"), QStringLiteral("carvao"));
+                ScriptTheme::setSettingValue(d, QStringLiteral("fogo"), QStringLiteral("azul"));
+                ScriptTheme::setSettingValue(d, QStringLiteral("madeira"), QStringLiteral("mogno"));
+                QTimer::singleShot(1500, qApp, [dir, d]() {
+                    smokeType(QStringLiteral(" Agora em gás azul."), 0, [dir](int i) {
+                        if (i == 12) QTimer::singleShot(20, qApp, [dir]() { grabTopLevels(dir, QStringLiteral("7-azul")); });
+                    }, [dir, d]() {
+                        if (SpellEditor *e = smokeEditor()) {
+                            for (int k = 0; k < 4; ++k) {
+                                QKeyEvent bs(QEvent::KeyPress, Qt::Key_Backspace, Qt::NoModifier);
+                                QApplication::sendEvent(e, &bs);
+                            }
+                        }
+                        QTimer::singleShot(150, qApp, [dir, d]() {
+                            grabTopLevels(dir, QStringLiteral("8-cinza"));
+                            QWidget *mw = nullptr;
+                            for (QWidget *w : QApplication::topLevelWidgets())
+                                if (w->isVisible() && w->inherits("MainWindow")) mw = w;
+                            auto *tp = new ThemesPanel(mw);
+                            tp->resize(1500, 960);
+                            tp->show();
+                            QTimer::singleShot(2500, qApp, [dir, d, tp]() {
+                                tp->grab().save(dir + QStringLiteral("/9-painel.png"));
+                                tp->close();
+                                ScriptTheme::resetSettings(d);
+                                qInfo("smoke: fim");
+                                QTimer::singleShot(500, qApp, []() { qApp->quit(); });
+                            });
+                        });
+                    });
+                });
+            });
+        });
+    });
+}
+
 // QENNA_SMOKE_A11Y=1 (issue #4): anda de teclado pela escolha de tema inicial e pela grade do painel de
 // Temas, como faria quem usa leitor de tela, e escreve no a11y.txt o que o leitor anunciaria.
 static void a11yLog(const QString &dir, const QString &line)
@@ -1058,6 +1206,8 @@ void runSmokeTest(const QString &dir)
         QTimer::singleShot(10000, qApp, [dir]() {
             grabTopLevels(dir, QStringLiteral("2-editor"));
             if (qEnvironmentVariableIsSet("QENNA_SMOKE_TYPIST")) { runTypistSmoke(dir); return; }
+            if (qEnvironmentVariableIsSet("QENNA_SMOKE_PYROHUD")) { runPyroHudSmoke(dir); return; }
+            if (qEnvironmentVariableIsSet("QENNA_SMOKE_PYRO")) { runPyroSmoke(dir); return; }
             if (qEnvironmentVariableIsSet("QENNA_SMOKE_A11Y")) { runA11ySmoke(dir); return; }
             // tema escuro, pra conferir a barra de título nos prints da tela
             Theme::Manager::instance()->setCurrent(QStringLiteral("grace-dark"));

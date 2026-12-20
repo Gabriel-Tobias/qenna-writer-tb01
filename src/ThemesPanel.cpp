@@ -134,7 +134,10 @@ bool isSpecial(const Theme::MiraTheme& t)
 {
     return t.category == QLatin1String("especiais") || t.animScene == ScriptTheme::kScene;
 }
-int specialNumber(const QString& id) { return id == Typist::kThemeId ? 1 : id == ScriptTheme::kBedsideId ? 2 : 0; }
+int specialNumber(const QString& id)
+{
+    return id == Typist::kThemeId ? 1 : id == ScriptTheme::kBedsideId ? 2 : id == ScriptTheme::kPyroId ? 3 : 0;
+}
 const QColor kSpecialGold(201, 162, 74);
 const QColor kSpecialGoldLight(241, 212, 138);
 QFont specialTitleFont(const Theme::MiraTheme& t, int pxSize)
@@ -1908,8 +1911,17 @@ void ThemesPanel::refreshSide()
                                "narrativa e até de publicação. ASSISTAM! Ela é incrível.<br>YouTube: %1<br>Instagram: %2<br><br>"
                                "Obrigado, Penina! Obrigado a todos!<br>VIDA LONGA AO QENNA!").arg(yt, ig));
     }
-    m_loreCard->setCursor(redemption || johnMary || typist ? Qt::ArrowCursor : Qt::PointingHandCursor);
-    m_loreCard->setVisible(shown->id == QLatin1String("tifu") || shown->id == QLatin1String("tommy") || redemption || johnMary || typist);
+    // Piromaníaco (20/12/2026): a primeira colaboração para o Qenna, com o recado de quem fez. Não abre foto.
+    const bool pyro = shown->id == ScriptTheme::kPyroId;
+    if (pyro)
+        m_loreCard->setText(tr("Este é um tema especial: ele comemora a primeira colaboração para o Qenna. "
+                               "Você pode perguntar: qual é a colaboração? Bom, a colaboração é o próprio tema 😂😂😂<br><br>"
+                               "O que este tema simboliza é a chama da criatividade e a paixão por escrever. Que suas ideias "
+                               "incendeiem os seus respectivos corações e que suas histórias brilhem como uma chama de esperança, "
+                               "que elas toquem e aqueçam os corações dos leitores.<br><br>"
+                               "<i>— Observador das Terras Flamejantes de Qenna</i>"));
+    m_loreCard->setCursor(redemption || johnMary || typist || pyro ? Qt::ArrowCursor : Qt::PointingHandCursor);
+    m_loreCard->setVisible(shown->id == QLatin1String("tifu") || shown->id == QLatin1String("tommy") || redemption || johnMary || typist || pyro);
     const bool fav = mgr->isFavorite(shown->id);
     m_favButton->setStyleSheet(QStringLiteral("QToolButton#favBtn { color: %1; }")
                                    .arg(fav ? kFav.name() : Theme::textMuted()));

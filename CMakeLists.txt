@@ -232,6 +232,7 @@ qt_add_executable(qenna-writer
     src/MsCanvas.cpp
     src/MsCanvas.h
     src/PanelMotion.cpp
+    src/PyroFx.cpp
     src/PanelMotion.h
     src/SmoothCaret.cpp
     src/SmoothCaret.h

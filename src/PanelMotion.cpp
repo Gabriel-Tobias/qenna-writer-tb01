@@ -1,4 +1,5 @@
 #include "PanelMotion.h"
+#include "PyroFx.h"
 
 #include <QApplication>
 #include <QEasingCurve>
@@ -184,6 +185,12 @@ private:
         if (!parent || !parent->isVisible()) return;
         const QPixmap pm = m_panel->grab();
         if (pm.isNull()) return;
+        // Piromaníaco: o painel não desliza, pega fogo onde está.
+        if (PyroFx::burnOn()) {
+            if (m_panel->isWindow()) PyroFx::burn(nullptr, pm, QRect(m_panel->mapToGlobal(QPoint(0, 0)), m_panel->size()));
+            else PyroFx::burn(parent, pm, m_panel->geometry());
+            return;
+        }
         const Qt::Edge edge = m_edgeFn ? m_edgeFn() : Qt::LeftEdge;
         auto* g = new Ghost(parent, pm);
         g->edge = edge;

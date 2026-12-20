@@ -5,5 +5,17 @@
         <file alias="luz-de-cabeceira/luz.js">script-themes/luz-de-cabeceira/luz.js</file>
         <file alias="luz-de-cabeceira/mesa.js">script-themes/luz-de-cabeceira/mesa.js</file>
         <file alias="luz-de-cabeceira/tex/papel.jpg">script-themes/luz-de-cabeceira/tex/papel.jpg</file>
+        <file alias="piromaniaco/main.js">script-themes/piromaniaco/main.js</file>
+        <file alias="piromaniaco/fogo.js">script-themes/piromaniaco/fogo.js</file>
+        <file alias="piromaniaco/mesa.js">script-themes/piromaniaco/mesa.js</file>
+        <file alias="piromaniaco/som/fogo1.wav">script-themes/piromaniaco/som/fogo1.wav</file>
+        <file alias="piromaniaco/som/fogo2.wav">script-themes/piromaniaco/som/fogo2.wav</file>
+        <file alias="piromaniaco/som/fogo3.wav">script-themes/piromaniaco/som/fogo3.wav</file>
+        <file alias="piromaniaco/som/fogo4.wav">script-themes/piromaniaco/som/fogo4.wav</file>
+        <file alias="piromaniaco/som/estalo1.wav">script-themes/piromaniaco/som/estalo1.wav</file>
+        <file alias="piromaniaco/som/estalo2.wav">script-themes/piromaniaco/som/estalo2.wav</file>
+        <file alias="piromaniaco/som/estalo3.wav">script-themes/piromaniaco/som/estalo3.wav</file>
+        <file alias="piromaniaco/som/chiado.wav">script-themes/piromaniaco/som/chiado.wav</file>
+        <file alias="piromaniaco/som/crepitar.wav">script-themes/piromaniaco/som/crepitar.wav</file>
     </qresource>
 </RCC>

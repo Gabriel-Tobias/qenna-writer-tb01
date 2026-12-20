@@ -225,6 +225,9 @@ public:
                          const QJSValue& d = QJSValue());
     // Toca um som do pacote ("som/tecla.wav"); volume 0..1. Só na mesa de verdade.
     Q_INVOKABLE void sound(const QString& path, double volume = 1);
+    // Um som em loop ("som/lareira.wav") no volume 0..1; chamar de novo só muda o volume, e 0 para.
+    // Para sozinho quando o tema sai de cena. Só na mesa de verdade.
+    Q_INVOKABLE void loop(const QString& path, double volume = 1);
     // Milissegundos desde que o roteiro carregou (pra animar dentro de key()).
     Q_INVOKABLE double now() const;
 private:
@@ -360,6 +363,7 @@ public:
         m_host = h;
         if (h.active) g_liveDir = m_dir;
         else if (g_liveDir == m_dir) g_liveDir.clear();
+        if (!h.active) stopLoops();   // o tema saiu de cena: o som de fundo vai junto
     }
     const EditorHost& host() const { return m_host; }
     void rememberLiveFrame(const FrameInfo& f)
@@ -605,7 +609,7 @@ public:
             QVector<QSoundEffect*> pool;
             for (int i = 0; i < 4; ++i) {
                 auto* fx = new QSoundEffect(this);
-                fx->setSource(QUrl::fromLocalFile(path));
+                fx->setSource(soundUrl(path));
                 pool.append(fx);
             }
             it = m_sounds.insert(rel, pool);
@@ -615,6 +619,41 @@ public:
         ++n;
         fx->setVolume(vol);
         fx->play();
+    }
+
+    // O tema de dentro do app mora no recurso (":/..."): o QSoundEffect só acha com "qrc:".
+    static QUrl soundUrl(const QString& path)
+    {
+        return path.startsWith(QLatin1Char(':')) ? QUrl(QStringLiteral("qrc") + path) : QUrl::fromLocalFile(path);
+    }
+
+    void playLoop(const QString& rel, double volume)
+    {
+        const double vol = qBound(0.0, volume, 1.0);
+        auto it = m_loops.find(rel);
+        if (vol <= 0.001 || !m_host.active || g_liveDir != m_dir) {
+            if (it != m_loops.end() && (*it)->isPlaying()) (*it)->stop();
+            return;
+        }
+        if (it == m_loops.end()) {
+            if (!safeRelative(rel) || !rel.endsWith(QLatin1String(".wav"), Qt::CaseInsensitive)) {
+                writeLog(QStringLiteral("som recusado (só .wav do pacote): %1").arg(rel));
+                return;
+            }
+            if (m_loops.size() >= 8) return;
+            const QString path = m_dir + QLatin1Char('/') + rel;
+            if (!QFileInfo::exists(path)) { writeLog(QStringLiteral("som não existe: %1").arg(rel)); return; }
+            auto* fx = new QSoundEffect(this);
+            fx->setSource(soundUrl(path));
+            fx->setLoopCount(QSoundEffect::Infinite);
+            it = m_loops.insert(rel, fx);
+        }
+        (*it)->setVolume(vol);
+        if (!(*it)->isPlaying()) (*it)->play();
+    }
+    void stopLoops()
+    {
+        for (QSoundEffect* fx : std::as_const(m_loops)) if (fx->isPlaying()) fx->stop();
     }
 
     // ---- chamados pela Api ----
@@ -686,6 +725,8 @@ private:
         m_js.reset();
         for (const auto& pool : std::as_const(m_sounds)) qDeleteAll(pool);
         m_sounds.clear();
+        qDeleteAll(m_loops);
+        m_loops.clear();
         m_soundNext.clear();
         ++m_gen;
         m_clock.start();
@@ -999,6 +1040,7 @@ private:
     QSet<QString> m_included;
     QHash<QString, QVector<QSoundEffect*>> m_sounds;
     QHash<QString, int> m_soundNext;
+    QHash<QString, QSoundEffect*> m_loops;   // Qenna.loop: um por arquivo
     QFileSystemWatcher* m_watch = nullptr;
     QTimer* m_reloadTimer = nullptr;
 };
@@ -1020,6 +1062,7 @@ void Api::log(const QJSValue& a, const QJSValue& b, const QJSValue& c, const QJS
     writeLog(QFileInfo(m_e->dir()).fileName() + QStringLiteral(": ") + parts.join(QLatin1Char(' ')));
 }
 void Api::sound(const QString& path, double volume) { m_e->playSound(path, volume); }
+void Api::loop(const QString& path, double volume) { m_e->playLoop(path, volume); }
 double Api::now() const { return m_e->now(); }
 
 void EditorApi::lineAt(double y, double below, bool scroll, bool keepTop)

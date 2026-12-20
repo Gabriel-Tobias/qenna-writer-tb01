@@ -9,6 +9,7 @@
 #include "TimelineChrono.h"
 #include <QEasingCurve>
 #include <QPropertyAnimation>
+#include "PyroFx.h"
 #include "PanelMotion.h"
 #include "ProjectDrawerPanel.h"
 #include "SmoothCaret.h"
@@ -1059,6 +1060,19 @@ MainWindow::MainWindow(QWidget *parent)
             });
     QTimer::singleShot(1200, this, [this]() {
         if (m_updateChecker) m_updateChecker->check();
+    });
+    // Piromaníaco: fagulhas escapando das barras e dos painéis abertos (só com o tema em uso).
+    PyroFx::installSparks(this, [this]() {
+        static const char* const kinds[] = {"TopToolbar", "LeftBar", "RightBar", "DrawerListPanel", "ManuscriptPanel",
+                                            "ProjectDrawerPanel", "RefMenuPanel", "PensarioPanel", "StatsPanel",
+                                            "GanchosPanel", "RemindersPanel", "AIChatPanel", "WordCounter", "MesaPanel"};
+        QList<QWidget*> out;
+        for (QWidget* w : findChildren<QWidget*>()) {
+            if (!w->isVisible()) continue;
+            for (const char* k : kinds)
+                if (w->metaObject()->className() == QByteArray(k)) { out << w; break; }
+        }
+        return out;
     });
 }
 
@@ -9425,6 +9439,8 @@ void MainWindow::openMainMenu()
         mainMenuDialog = new MainMenuDialog(nullptr); LampChrome::watchFullPanel(mainMenuDialog);
         LampChrome::keepInkFor(mainMenuDialog);   // na Luz de cabeceira o menu tem a lâmpada dele (LampMenu)
 
+        // Piromaníaco: abriu um projeto, o menu pega fogo e a página aparece por trás.
+        connect(mainMenuDialog, &QDialog::accepted, this, [this]() { PyroFx::burnWindow(mainMenuDialog); });
         connect(mainMenuDialog, &QDialog::finished, this, [this]() { restoreEditorAfterMenu(); });
 
         // Faixa de versão nova: baixa a versão do APP.
@@ -12466,6 +12482,7 @@ LousaPanel* MainWindow::ensureLousaPanel()
 {
     if (!lousaPanel) {
         lousaPanel = new LousaPanel(this); LampChrome::watchFullPanel(lousaPanel);
+        PyroFx::burnOnHide(lousaPanel);   // Piromaníaco: a Lousa queima ao fechar
         connect(lousaPanel, &LousaPanel::tipsRequested, this, [this]() { showPanelTips(QStringLiteral("lousa")); });
         connect(lousaPanel, &LousaPanel::closeRequested, this, [this]() {
             leftBar->clearSelection();

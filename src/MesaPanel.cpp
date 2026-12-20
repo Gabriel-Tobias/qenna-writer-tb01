@@ -1,4 +1,5 @@
 #include "MesaPanel.h"
+#include "PyroFx.h"
 
 #include "CardItem.h"
 #include "ColorPopover.h"
@@ -727,6 +728,14 @@ void MesaPanel::setOpen(bool open)
         if (!isOut()) m_solo = soloNow();
     }
     if (open == m_locked && !m_moving && qAbs(m_y - (open ? m_mh : 0)) < 0.5) return;
+    // Piromaníaco: a mesa não sobe de volta, pega fogo onde está e some.
+    if (!open && m_locked && !m_moving && PyroFx::burnOn() && isVisible() && height() > 8 && parentWidget()) {
+        const QPixmap pm = grab();
+        const QRect geo = geometry();
+        snapClosed();
+        PyroFx::burn(parentWidget(), pm, geo);
+        return;
+    }
     const bool changed = open != m_locked;
     m_locked = open;
     beginMotion();

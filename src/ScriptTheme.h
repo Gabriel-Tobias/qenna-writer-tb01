@@ -56,6 +56,9 @@ inline const QString kScene = QStringLiteral("script");
 // Os temas de roteiro que vêm dentro do app (moram no executável, resources/script-themes).
 inline const QString kBedsideId = QStringLiteral("luz-de-cabeceira");
 inline const QString kBedsideDir = QStringLiteral(":/script-themes/luz-de-cabeceira");
+// Piromaníaco (20/12/2026): mesa chamuscada, folha de bordas queimadas e cada letra nascendo no fogo.
+inline const QString kPyroId = QStringLiteral("piromaniaco");
+inline const QString kPyroDir = QStringLiteral(":/script-themes/piromaniaco");
 // Pasta de dentro do .qtheme onde mora o roteiro.
 inline const QString kZipFolder = QStringLiteral("script/");
 
