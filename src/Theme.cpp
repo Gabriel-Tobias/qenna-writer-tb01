@@ -21745,7 +21745,7 @@ void Manager::loadBundled()
         // laranja do fogo no destaque. A cor da folha vem do Personalizar (refreshScriptPages).
         MiraTheme t;
         t.id = ScriptTheme::kPyroId;
-        t.name = QStringLiteral("Piromaníaco");
+        t.name = QStringLiteral("Chamas do coração");   // era "Piromaníaco" (o id continua o mesmo)
         t.bundled = true;
         t.panelRadius = 6;
         t.appBackground = QStringLiteral("#120b07");

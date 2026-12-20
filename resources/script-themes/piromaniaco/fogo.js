@@ -25,6 +25,58 @@ var FOGO = (function () {
     return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
   }
   const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+  function mixRgb(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  function rgbaArr(c, a) {
+    return "rgba(" + Math.round(c[0]) + "," + Math.round(c[1]) + "," + Math.round(c[2]) + "," + clamp01(a).toFixed(3) + ")";
+  }
+
+  const hash = (n) => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); };
+
+  // Fogo vivo: um punhado de chaminhas, cada uma nasce num ponto da letra, se contorce, cresce e
+  // some no seu ritmo, e renasce noutro lugar. Sem estado: tudo sai do tempo (a) e da semente.
+  //  mode "up"  = a folha em pé: sobem pela tela;
+  //  mode "out" = deitada: vista de cima, a chama sobe na direção de quem olha, então ela só se
+  //               espalha um pouco em volta, enrolando, com uma leve inclinação pra longe (a mesa
+  //               é vista de um ângulo, não de cima a pino).
+  // o = { seed, x, top, w, h, a, env, size (≈ st.chamas), pal, add, mode, ring (raio do furo, 0 = a letra toda), count }
+  function flamelets(ctx, o) {
+    if (o.env <= 0.01) return;
+    const h = o.h, w = o.w, cx = o.x + w / 2, cy = o.top + h / 2, ch = Math.max(0.3, Math.min(2, o.size));
+    const n = Math.max(3, Math.round((o.count || 10) * Math.min(1.6, 0.5 + ch * 0.5)));
+    for (let j = 0; j < n; j++) {
+      const T = 0.32 + 0.26 * hash(o.seed + j * 7.13);
+      const ph = o.a / T + hash(o.seed + j * 3.31);
+      const cyc = Math.floor(ph), u = ph - cyc;
+      const base = o.seed * 0.37 + j * 17.7 + cyc * 101.3;
+      const r1 = hash(base + 1), r2 = hash(base + 2), r3 = hash(base + 3), r4 = hash(base + 4);
+      let sx, sy, dx, dy, dist;
+      if (o.mode === "up") {
+        sx = o.x + w * (0.08 + 0.84 * r1); sy = o.top + h * (0.3 + 0.6 * r2);
+        dx = (r3 - 0.5) * 0.45; dy = -1;
+        dist = h * (0.8 + 1.2 * r4) * ch;
+      } else {
+        const an = r1 * Math.PI * 2;
+        if (o.ring > 0.5) { sx = cx + Math.cos(an) * o.ring * (w / h * 0.5 + 0.5); sy = cy + Math.sin(an) * o.ring; }
+        else { sx = o.x + w * (0.1 + 0.8 * r2); sy = o.top + h * (0.15 + 0.7 * r3); }
+        dx = Math.cos(an) * 0.6; dy = Math.sin(an) * 0.6 - 0.45;
+        dist = h * (0.45 + 0.75 * r4) * ch;
+      }
+      // enrola enquanto sobe
+      const curl = (r2 - 0.5) * 1.8 * u;
+      const cdx = dx * Math.cos(curl) - dy * Math.sin(curl), cdy = dx * Math.sin(curl) + dy * Math.cos(curl);
+      const px = sx + cdx * dist * u + Math.sin(o.a * 9 + j * 1.9) * h * 0.04;
+      const py = sy + cdy * dist * u;
+      const al = o.env * (u < 0.18 ? u / 0.18 : Math.pow((1 - u) / 0.82, 1.15));
+      if (al <= 0.02) continue;
+      const s = h * (0.2 + 0.2 * r3) * Math.sqrt(ch) * (1 - u * 0.5);
+      const flick = 0.8 + 0.35 * Math.sin(o.a * (17 + j) + j);
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(Math.atan2(cdy, cdx) + Math.PI / 2);
+      tongue(ctx, 0, 0, s * 0.8, s * 2.1 * flick, Math.sin(o.a * 11 + j * 2.3) * s * 0.35, o.pal, al * 0.9, o.add);
+      ctx.restore();
+    }
+  }
 
   // Uma língua de fogo: base em (x, yb), larga w, alta h, a ponta balança sway pro lado.
   function tongue(ctx, x, yb, w, h, sway, pal, alpha, add) {
@@ -80,9 +132,87 @@ var FOGO = (function () {
     ctx.globalCompositeOperation = "source-over";
   }
 
+  // O fio de fumaça do fim (em pé, sobe; deitada, abre em volta da letra)
+  function smoke(ctx, b, top, h, dark, phase, flat) {
+    const a = b.t, L = b.life;
+    const sm = clamp01((a - L * 0.35) / (L * 0.65));
+    if (phase !== 3 || sm <= 0 || sm >= 1) return;
+    const sa = (flat ? 0.06 : 0.08) * Math.sin(sm * Math.PI);
+    const cx = b.x + b.w / 2;
+    const sy = flat ? top + h * 0.5 : top - h * (0.3 + sm * 1.6);
+    const sx = cx + Math.sin(sm * 5 + b.seed) * h * (flat ? 0.1 : 0.25);
+    const sr = flat ? h * (0.35 + sm * 1.1) : h * (0.18 + sm * 0.45);
+    const gr = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr);
+    const col = dark ? "#c8c0b8" : "#4a4440";
+    gr.addColorStop(0, rgba(col, sa));
+    gr.addColorStop(1, rgba(col, 0));
+    ctx.fillStyle = gr;
+    ctx.fillRect(sx - sr, sy - sr, sr * 2, sr * 2);
+  }
+
+  // A própria letra pegando fogo: nada de papel por cima nem labareda. A letra já está ali e a tinta
+  // dela vira brasa (o papel em volta não muda: "lighten" com uma cor que nunca passa da do papel só
+  // mexe no que é mais escuro que ele, a tinta; na folha escura, "darken" ao contrário), tremula no
+  // fogo, escurece em vermelho e volta à tinta.
+  function glyphFire(ctx, b, dy, pal, st, dark, now, phase, flat) {
+    const a = b.t, L = b.life;
+    const x = b.x, w = b.w, top = b.y + dy, h = b.h;
+    const ign = clamp01(a / (L * 0.06));
+    const hold = L * 0.5;
+    const k = a < hold ? 1 : clamp01(1 - (a - hold) / (L - hold));
+    const I = ign * Math.pow(k, 1.1);
+    if (I <= 0.01) { smoke(ctx, b, top, h, dark, phase, flat); return; }
+
+    if (phase === 1) {
+      const P = rgb(st.page);
+      const lim = dark ? P.map((c) => Math.min(255, c * 1.15 + 12)) : P.map((c) => c * 0.88);
+      const fit = (c) => dark ? [Math.max(c[0], lim[0]), Math.max(c[1], lim[1]), Math.max(c[2], lim[2])]
+                              : [Math.min(c[0], lim[0]), Math.min(c[1], lim[1]), Math.min(c[2], lim[2])];
+      // esfriando, a brasa vai pro vermelho escuro; e tremula um pouco o tempo todo
+      const fl = 0.5 + 0.5 * Math.sin(now * 19 + b.seed) * Math.sin(now * 7.3 + b.seed * 2);
+      const cooling = clamp01((1 - k) * 0.9 + fl * 0.3);
+      const hot = mixRgb(rgb(pal.core), rgb(pal.hot), 0.45), mid = rgb(pal.mid), cool = rgb(pal.cool);
+      const c0 = fit(mixRgb(hot, cool, cooling));
+      const c1 = fit(mixRgb(mid, cool, cooling * 0.8 + 0.1));
+      const c2 = fit(mixRgb(mid, cool, 0.55 + cooling * 0.45));
+      // em pé o calor sobe (a base mais quente); deitada, o miolo da letra é o mais quente
+      const s = Math.sin(now * 12 + b.seed) * 0.1;
+      let gr;
+      if (flat) {
+        const cx = x + w / 2, cy = top + h * 0.55, r = Math.max(w, h) * 0.75;
+        gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+        gr.addColorStop(0, rgbaArr(c0, I));
+        gr.addColorStop(clamp01(0.45 + s), rgbaArr(c1, I));
+        gr.addColorStop(1, rgbaArr(c2, I));
+      } else {
+        gr = ctx.createLinearGradient(0, top + h, 0, top);
+        gr.addColorStop(0, rgbaArr(c0, I));
+        gr.addColorStop(clamp01(0.5 + s), rgbaArr(c1, I));
+        gr.addColorStop(1, rgbaArr(c2, I));
+      }
+      ctx.globalCompositeOperation = dark ? "darken" : "lighten";
+      ctx.fillStyle = gr;
+      ctx.fillRect(x - 0.5, top, w + 1, h);
+      ctx.globalCompositeOperation = "source-over";
+    }
+
+    if (phase === 2) {
+      // o calor em volta da letra e o fogo saindo dela mesma: chaminhas que nascem no corpo da letra
+      // (o fogo some antes da brasa: ela continua avermelhada um tempo depois das chamas)
+      const env = I * (0.8 + 0.2 * Math.sin(now * 15 + b.seed));
+      halo(ctx, x + w / 2, top + h * 0.5, h * 1.15, pal, env, dark);
+      const fire = clamp01(a < hold ? 1 : 1 - (a - hold) / ((L - hold) * 0.6));
+      flamelets(ctx, { seed: b.seed, x: x, top: top, w: w, h: h, a: a, env: fire * ign * 0.95, size: st.chamas * 0.8, pal: pal,
+                       add: dark, mode: flat ? "out" : "up", ring: 0, count: flat ? 10 : 9 });
+    }
+    smoke(ctx, b, top, h, dark, phase, flat);
+  }
+
   // A letra no fogo. b = { x, w, y, h, t, life, reveal, seed }; dy = quanto o texto rolou desde então.
   // phase: 0 = o papel que ainda cobre a letra, 1 = o calor na letra, 2 = as chamas, 3 = a fumaça
   function letter(ctx, b, dy, pal, st, dark, now, phase) {
+    const flat = !!st.deitada;
+    if (st.estilo === "letra") return glyphFire(ctx, b, dy, pal, st, dark, now, phase, flat);
     const a = b.t, R = b.reveal, L = b.life;
     const x = b.x, w = b.w, top = b.y + dy, h = b.h, bottom = top + h;
     const p = clamp01(a / R);
@@ -91,8 +221,52 @@ var FOGO = (function () {
     const front = bottom - p * (h + h * 0.08);
     const N = 6;
 
+    // 1') deitada: o papel queima de dentro pra fora, um furo que abre do meio da letra
+    const cx = x + w / 2, cy = top + h / 2;
+    const holePts = () => {
+      const M = 14, rx = p * (w / 2) * 1.65, ry = p * (h / 2) * 1.65, pts = [];
+      for (let i = 0; i < M; i++) {
+        const an = (i / M) * Math.PI * 2;
+        const wr = 1 + 0.13 * Math.sin(an * 3 + b.seed + now * 10) + 0.07 * Math.sin(an * 7 + b.seed * 2 + now * 17);
+        pts.push(cx + Math.cos(an) * rx * wr, cy + Math.sin(an) * ry * wr);
+      }
+      return pts;
+    };
+    if (flat && phase === 0 && p < 1) {
+      const pts = holePts();
+      ctx.save();
+      ctx.beginPath(); ctx.rect(x, top - 1, w, h + 1); ctx.clip();
+      ctx.globalCompositeOperation = "source-over";
+      ctx.fillStyle = st.page;
+      ctx.beginPath();
+      ctx.rect(x, top - 1, w, h + 1);
+      ctx.moveTo(pts[0], pts[1]);
+      for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+      ctx.closePath();
+      ctx.fill("evenodd");
+      if (p > 0.02) {
+        ctx.lineCap = "round"; ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(pts[0], pts[1]);
+        for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+        ctx.closePath();
+        ctx.strokeStyle = dark ? rgba("#000000", 0.5) : rgba("#3a1a08", 0.75);
+        ctx.lineWidth = h * 0.09;
+        ctx.stroke();
+        ctx.globalCompositeOperation = dark ? "lighter" : "source-over";
+        ctx.strokeStyle = rgba(pal.hot, 0.95);
+        ctx.lineWidth = h * 0.05;
+        ctx.stroke();
+        ctx.strokeStyle = rgba(pal.core, 0.9);
+        ctx.lineWidth = h * 0.02;
+        ctx.stroke();
+        ctx.globalCompositeOperation = "source-over";
+      }
+      ctx.restore();
+    }
+
     // 1) o papel que ainda cobre a parte de cima da letra
-    if (phase === 0 && p < 1) {
+    if (!flat && phase === 0 && p < 1) {
       ctx.globalCompositeOperation = "source-over";
       ctx.fillStyle = st.page;
       ctx.beginPath();
@@ -138,7 +312,14 @@ var FOGO = (function () {
     // 3) as chamas: crescem rápido, morrem devagar
     const up = L * 0.12;
     const env = a < up ? a / up : Math.pow(clamp01(1 - (a - up) / (L - up)), 1.3);
-    if (phase === 2 && env > 0.01) {
+    if (flat && phase === 2 && env > 0.01) {
+      // vista de cima: o fogo abre em volta da letra, a partir da beirada do furo
+      const ring = p < 1 ? (h / 2) * p * 1.3 : 0;
+      halo(ctx, cx, cy, h * (1.1 + st.chamas * 0.5), pal, env, dark);
+      flamelets(ctx, { seed: b.seed, x: x, top: top, w: w, h: h, a: a, env: env, size: st.chamas, pal: pal,
+                       add: dark, mode: "out", ring: ring, count: 14 });
+    }
+    if (!flat && phase === 2 && env > 0.01) {
       const base = p < 1 ? front : bottom - h * 0.18;
       const fh = h * 1.15 * st.chamas * env;
       const tw = Math.max(w * 0.8, h * 0.34) * Math.min(1.4, 0.75 + st.chamas * 0.25);
@@ -151,17 +332,7 @@ var FOGO = (function () {
     }
 
     // 4) um fio de fumaça no fim
-    const sm = clamp01((a - L * 0.35) / (L * 0.65));
-    if (phase === 3 && sm > 0 && sm < 1) {
-      const sa = 0.08 * Math.sin(sm * Math.PI);
-      const sy = top - h * (0.3 + sm * 1.6), sx = x + w / 2 + Math.sin(sm * 5 + b.seed) * h * 0.25, sr = h * (0.18 + sm * 0.45);
-      const gr = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr);
-      const col = dark ? "#c8c0b8" : "#4a4440";
-      gr.addColorStop(0, rgba(col, sa));
-      gr.addColorStop(1, rgba(col, 0));
-      ctx.fillStyle = gr;
-      ctx.fillRect(sx - sr, sy - sr, sr * 2, sr * 2);
-    }
+    smoke(ctx, b, top, h, dark, phase, flat);
   }
 
   function sparks(ctx, list, sc, pal, dark) {
@@ -223,8 +394,14 @@ var FOGO = (function () {
   }
 
   // Na prévia do painel de Temas: o canto de baixo da folha ainda queimando.
-  function cornerFire(ctx, g, pal, t, dark) {
+  function cornerFire(ctx, g, pal, t, dark, flat) {
     const x = g.x + g.depth * 1.4, y = g.y + g.h - g.depth * 1.2, s = g.k * 26;
+    if (flat) {
+      halo(ctx, x + s * 0.4, y - s * 0.4, s * 2.4, pal, 0.9, true);
+      flamelets(ctx, { seed: 1.7, x: x - s * 0.5, top: y - s * 1.2, w: s * 1.8, h: s * 1.4, a: t, env: 0.95, size: 1, pal: pal,
+                       add: true, mode: "out", ring: 0, count: 16 });
+      return;
+    }
     halo(ctx, x + s * 0.3, y - s * 0.4, s * 2.2, pal, 0.9, true);
     tongue(ctx, x - s * 0.25, y, s * 0.8, s * (1.4 + 0.2 * Math.sin(t * 7)), Math.sin(t * 5) * s * 0.25, pal, 0.85, true);
     tongue(ctx, x + s * 0.45, y + s * 0.1, s * 1.0, s * (2.0 + 0.3 * Math.sin(t * 9 + 1)), Math.sin(t * 6 + 2) * s * 0.3, pal, 0.95, true);

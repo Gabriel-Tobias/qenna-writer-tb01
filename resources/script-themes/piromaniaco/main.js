@@ -25,7 +25,7 @@ var FOLHAS = [
 ];
 
 Qenna.theme({
-  settingsTitle: L5("Piromaníaco", "Pyromaniac", "Pirómano", "Piromane", "Pyromane"),
+  settingsTitle: L5("Chamas do coração", "Flames of the heart", "Llamas del corazón", "Fiamme del cuore", "Flammes du cœur"),
   keySounds: true,    // o som das teclas é o do fogo (o de máquina de escrever do Som Imersivo fica quieto)
   still: true,        // a mesa é parada: só repinta quando o Personalizar ou o tamanho mudam
   quietFront: true,   // a frente só repinta enquanto tem fogo
@@ -51,6 +51,16 @@ Qenna.theme({
       opt("azul", "Gás azul", "Blue gas", "Gas azul", "Gas blu", "Gaz bleu"),
       opt("verde", "Cobre verde", "Copper green", "Cobre verde", "Rame verde", "Cuivre vert"),
       opt("roxo", "Fogo-fátuo", "Will-o'-the-wisp", "Fuego fatuo", "Fuoco fatuo", "Feu follet"),
+    ] },
+    { id: "estilo", type: "chips", default: "labareda",
+      label: L5("Como a letra aparece", "How each letter appears", "Cómo aparece la letra", "Come appare la lettera", "Comment la lettre apparaît"), options: [
+      opt("labareda", "Atravessando a chama", "Through the flames", "Atravesando la llama", "Attraverso la fiamma", "À travers la flamme"),
+      opt("letra", "A própria letra pega fogo", "The letter itself catches fire", "La propia letra se prende fuego", "La lettera stessa prende fuoco", "La lettre elle-même prend feu"),
+    ] },
+    { id: "orientacao", type: "chips", default: "pe",
+      label: L5("Orientação do fogo", "Fire orientation", "Orientación del fuego", "Orientamento del fuoco", "Orientation du feu"), options: [
+      opt("pe", "Folha em pé", "Page standing up", "Hoja de pie", "Foglio in piedi", "Feuille debout"),
+      opt("deitada", "Folha deitada na mesa", "Page lying on the desk", "Hoja sobre la mesa", "Foglio steso sul tavolo", "Feuille posée sur le bureau"),
     ] },
     { id: "chamas", type: "slider", min: 30, max: 200, default: 100, suffix: "%",
       label: L5("Tamanho das chamas", "Flame size", "Tamaño de las llamas", "Dimensione delle fiamme", "Taille des flammes") },
@@ -89,6 +99,8 @@ Qenna.theme({
         chamusco: num(s.chamusco, 55) / 100,
         queima: num(s.queima, 55) / 100,
         fogo: FOGO.PALETTES[s.fogo] ? s.fogo : "fogo",
+        estilo: s.estilo === "letra" ? "letra" : "labareda",
+        deitada: s.orientacao === "deitada",
         chamas: num(s.chamas, 100) / 100,
         lento: num(s.lento, 100) / 100,
         faiscas: s.faiscas !== false,
@@ -205,13 +217,22 @@ Qenna.theme({
       if (!sp) return;
       const cur = app.caret, sc = scrollNow();
       if (burns.length > 80) burns.splice(0, burns.length - 80);
+      // a letra que pega fogo sozinha arde um pouco mais (não tem a chama pra contar a história)
+      const letra = st.estilo === "letra";
       burns.push({ x: sp.x, w: Math.max(1, sp.w), y: cur.y, h: cur.h, t: 0, scroll: sc,
-                   life: 1.05 * st.lento, reveal: 0.3 * st.lento, seed: Math.random() * 1000 });
+                   life: (letra ? 1.7 : 1.05) * st.lento, reveal: 0.3 * st.lento, seed: Math.random() * 1000 });
       if (st.faiscas) {
-        const n = Math.round((3 + Math.random() * 4) * Math.min(1.6, st.chamas));
+        const n = Math.round((letra ? 1 + Math.random() * 3 : 3 + Math.random() * 4) * Math.min(1.6, st.chamas));
         for (let i = 0; i < n && sparks.length < 400; i++) {
-          sparks.push({ x: sp.x + Math.random() * sp.w, y: cur.y + cur.h * (0.3 + Math.random() * 0.5),
-                        vx: (Math.random() - 0.5) * cur.h * 1.6, vy: -cur.h * (1.5 + Math.random() * 2.6) * st.chamas,
+          let vx, vy;
+          if (st.deitada) {
+            // vista de cima, a faísca sobe na direção de quem olha: aqui ela só se espalha em volta
+            const an = Math.random() * Math.PI * 2, sp2 = cur.h * (0.6 + Math.random() * 1.4) * st.chamas;
+            vx = Math.cos(an) * sp2; vy = Math.sin(an) * sp2;
+          } else {
+            vx = (Math.random() - 0.5) * cur.h * 1.6; vy = -cur.h * (1.5 + Math.random() * 2.6) * st.chamas;
+          }
+          sparks.push({ x: sp.x + Math.random() * sp.w, y: cur.y + cur.h * (0.3 + Math.random() * 0.5), vx: vx, vy: vy,
                         t: -Math.random() * 0.15 * st.lento, life: 0.5 + Math.random() * 0.8, r: cur.h * (0.03 + Math.random() * 0.04), scroll: sc });
         }
       }
@@ -227,8 +248,9 @@ Qenna.theme({
       if (!st.cinza || !cur || !(cur.h > 0)) return;
       const sc = scrollNow(), cw = app.charWidth > 0 ? app.charWidth : cur.h * 0.45;
       for (let i = 0; i < 6 && ash.length < 200; i++) {
-        ash.push({ x: cur.x + (Math.random() - 0.2) * cw * 1.4, y: cur.y + cur.h * (0.2 + Math.random() * 0.6),
-                   vx: (Math.random() - 0.5) * cur.h * 0.8, vy: -cur.h * Math.random() * 0.5,
+        // deitada, a cinza não "cai" pela tela: assenta na folha, espalhando um pouco
+        ash.push({ x: cur.x + (Math.random() - 0.2) * cw * 1.4, y: cur.y + cur.h * (0.2 + Math.random() * 0.6), flat: st.deitada,
+                   vx: (Math.random() - 0.5) * cur.h * 0.8, vy: st.deitada ? (Math.random() - 0.5) * cur.h * 0.8 : -cur.h * Math.random() * 0.5,
                    t: 0, life: 0.8 + Math.random() * 0.7, r: cur.h * (0.04 + Math.random() * 0.05), rot: Math.random() * 6.28, scroll: sc });
       }
     }
@@ -257,7 +279,7 @@ Qenna.theme({
         // a brasa das bordas
         if (st.brasa && heat > 0.01 && edge) FOGO.edgeGlow(ctx, edge, pal, heat, now, g.k, dark);
         // a prévia do painel de Temas: um canto da folha ainda queimando
-        if (!live()) FOGO.cornerFire(ctx, g, pal, app.time || now, dark);
+        if (!live()) FOGO.cornerFire(ctx, g, pal, app.time || now, dark, st.deitada);
 
         // cada letra no fogo (o texto anda com a rolagem: a letra vai junto)
         if (live()) {
@@ -297,8 +319,9 @@ Qenna.theme({
           const a = ash[i];
           a.t += dt;
           if (a.t > a.life) { ash.splice(i, 1); continue; }
-          a.vy += a.r * 60 * dt;               // a cinza cai devagar, balançando
-          a.vx = a.vx * Math.exp(-dt * 2) + Math.sin(a.t * 7 + a.rot) * a.r * 20 * dt;
+          if (a.flat) a.vy *= Math.exp(-dt * 2);   // deitada: assenta na folha
+          else a.vy += a.r * 60 * dt;               // a cinza cai devagar, balançando
+          a.vx = a.vx * Math.exp(-dt * 2) + Math.sin(a.t * 7 + a.rot) * a.r * (a.flat ? 6 : 20) * dt;
           a.x += a.vx * dt; a.y += a.vy * dt; a.rot += dt * 3;
         }
         // a brasa das bordas esfria em uns 3 s (desligada no Personalizar, nem acende)
